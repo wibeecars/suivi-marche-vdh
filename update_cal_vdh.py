@@ -1,256 +1,99 @@
-import json
-import os
-import re
+import json, os, re
 from datetime import datetime
-import requests
-import pandas as pd
+import requests, pandas as pd
 from bs4 import BeautifulSoup
 
-# --- CONFIGURATION ---
 URL_ELEXYS = "https://elexys.be"
 URL_GIE = "https://gie.eu"
-FICHIER_HISTORIQUE = "historique_cal_vdh.json"
-FICHIER_HTML_SORTIE = "index.html"
-URL_LOGO_VDH = "https://wixstatic.com"
+F_HIST = "historique_cal_vdh.json"
+F_HTML = "index.html"
+LOGO = "https://wixstatic.com"
+HDR = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0"}
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
-}
+def tag(nom, contenu, attr=""):
+    a = f" {attr}" if attr else ""
+    return f"<{nom}{a}>{contenu}</{nom}>"
 
-def extraire_electricite():
-    """Récupère les tableaux Year (Cal), Quarter (Q1-Q4) et Month (M+1..M+3) depuis Elexys."""
-    rep = requests.get(URL_ELEXYS, headers=HEADERS, timeout=15)
-    rep.raise_for_status()
-
-    tables = pd.read_html(rep.text, decimal=",", thousands=".")
-    donnees = {"year": [], "quarter": [], "month": []}
-
-    for df in tables:
-        df = df.fillna("")
-        for _, row in df.iterrows():
-            vals = [str(v).strip() for v in row.values if str(v).strip() != ""]
-            if len(vals) < 4:
+def lire_elec():
+    r = requests.get(URL_ELEXYS, headers=HDR, timeout=15)
+    r.raise_for_status()
+    res = {"year": [], "quarter": [], "month": []}
+    for df in pd.read_html(r.text, decimal=",", thousands="."):
+        for _, row in df.fillna("").iterrows():
+            v = [str(x).strip() for x in row.values if str(x).strip()]
+            if len(v) < 4:
                 continue
-
-            produit = vals[0]
-            entree = {
-                "produit": produit,
-                "aujourd_hui": vals[1],
-                "veille": vals[2],
-                "var_pct": vals[3],
-                "high_5d": vals[4] if len(vals) > 4 else "-",
-                "low_5d": vals[5] if len(vals) > 5 else "-",
-                "high_1y": vals[6] if len(vals) > 6 else "-",
-                "low_1y": vals[7] if len(vals) > 7 else "-",
+            item = {
+                "p": v[0], "act": v[1], "vei": v[2], "var": v[3],
+                "f5": f"{v[5]} - {v[4]}" if len(v) > 5 else "-",
+                "f1": f"{v[7]} - {v[6]}" if len(v) > 7 else "-"
             }
+            if re.match(r"^Cal-\d{2}$", v[0], re.I):
+                res["year"].append(item)
+            elif re.match(r"^Q[1-4]-\d{2}$", v[0], re.I):
+                res["quarter"].append(item)
+            elif re.match(r"^[A-Za-z]{3,4}-\d{2}$", v[0]):
+                res["month"].append(item)
+    return res
 
-            if re.match(r"^Cal-\d{2}$", produit, re.IGNORECASE):
-                donnees["year"].append(entree)
-            elif re.match(r"^Q[1-4]-\d{2}$", produit, re.IGNORECASE):
-                donnees["quarter"].append(entree)
-            elif re.match(r"^[A-Za-z]{3,4}-\d{2}$", produit):
-                donnees["month"].append(entree)
-
-    return donnees
-
-def extraire_reserves_gaz():
-    """Récupère les niveaux de stockage de gaz (EU, BE, DE, FR, NL) depuis GIE AGSI+."""
-    reserves = {}
-    cibles = {"EU": "Union Européenne", "BE": "Belgique", "DE": "Allemagne", "FR": "France", "NL": "Pays-Bas"}
-
+def lire_gaz():
+    res = {}
+    pays = {"EU": "Union Européenne", "BE": "Belgique", "DE": "Allemagne", "FR": "France", "NL": "Pays-Bas"}
     try:
-        rep = requests.get(URL_GIE, headers=HEADERS, timeout=15)
-        rep.raise_for_status()
-        soup = BeautifulSoup(rep.text, "html.parser")
-        texte = soup.get_text(" ", strip=True)
-
-        for code, nom in cibles.items():
-            motif = rf"\b{code}\b\s+([+-]?\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?\s*TWh)\s+stored\s+(\d+(?:\.\d+)?%)\s+full"
-            match = re.search(motif, texte)
-            if match:
-                reserves[code] = {
-                    "nom": nom,
-                    "tendance": f"{match.group(1)} %",
-                    "volume": match.group(2),
-                    "remplissage": match.group(3),
-                    "valeur_num": float(match.group(3).replace("%", "")),
-                }
+        r = requests.get(URL_GIE, headers=HDR, timeout=15)
+        txt = BeautifulSoup(r.text, "html.parser").get_text(" ", strip=True)
+        for k, nom in pays.items():
+            m = re.search(rf"\b{k}\b\s+([+-]?\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?\s*TWh)\s+stored\s+(\d+(?:\.\d+)?%)\s+full", txt)
+            if m:
+                res[k] = {"nom": nom, "tend": f"{m.group(1)}%", "vol": m.group(2), "pct": m.group(3), "num": float(m.group(3).replace("%", ""))}
     except Exception as e:
-        print(f"Avertissement extraction gaz GIE : {e}")
+        print("Info GIE:", e)
+    return res
 
-    return reserves
+def maj_histo(elec, gaz):
+    now = datetime.now()
+    dj, hs = now.strftime("%d/%m/%Y"), now.strftime("%H:%M")
+    sess = "Matin" if now.hour < 13 else "Soir"
+    hist = json.load(open(F_HIST, encoding="utf-8")) if os.path.exists(F_HIST) else []
+    get_p = lambda lst, n: next((x["act"] for x in lst if x["p"].lower() == n.lower()), "N/A")
+    hist.insert(0, {"d": dj, "h": hs, "s": sess, "c27": get_p(elec["year"], "Cal-27"), "q1": get_p(elec["quarter"], "Q1-27"), "c28": get_p(elec["year"], "Cal-28"), "c29": get_p(elec["year"], "Cal-29"), "g": gaz.get("EU", {}).get("pct", "N/A")})
+    hist = hist[:40]
+    json.dump(hist, open(F_HIST, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    return hist, dj, hs, sess
 
-def mettre_a_jour_historique(elec, gaz):
-    """Conserve l'historique des relevés Matin / Soir dans un fichier JSON."""
-    maintenant = datetime.now()
-    date_jour = maintenant.strftime("%d/%m/%Y")
-    heure_str = maintenant.strftime("%H:%M")
-    session = "Matin" if maintenant.hour < 13 else "Soir"
+def faire_table(entetes, lignes):
+    th = "".join(tag("th", h) for h in entetes)
+    tb = "".join(tag("tr", "".join(tag("td", c) for c in row)) for row in lignes)
+    return tag("table", tag("thead", tag("tr", th)) + tag("tbody", tb))
 
-    historique = []
-    if os.path.exists(FICHIER_HISTORIQUE):
-        with open(FICHIER_HISTORIQUE, "r", encoding="utf-8") as f:
-            historique = json.load(f)
+def executer():
+    elec, gaz = lire_elec(), lire_gaz()
+    hist, dj, hs, sess = maj_histo(elec, gaz)
 
-    def trouver_prix(liste, nom):
-        for item in liste:
-            if item["produit"].lower() == nom.lower():
-                return item["aujourd_hui"]
-        return "N/A"
+    cartes = []
+    for i, it in enumerate(elec["year"][:3]):
+        c_top = "#029CB1" if i == 0 else "#070533"
+        cartes.append(tag("div", tag("div", f"{it['p']} • Belgian Power Base", "class='ct'") + tag("div", f"{it['act']} /MWh", "class='cp'") + tag("div", f"Veille : {it['vei']} | Var : {it['var']}", "class='cs'"), f"class='card' style='border-top-color:{c_top}'"))
 
-    entree = {
-        "date": date_jour,
-        "heure": heure_str,
-        "session": session,
-        "cal27": trouver_prix(elec["year"], "Cal-27"),
-        "cal28": trouver_prix(elec["year"], "Cal-28"),
-        "cal29": trouver_prix(elec["year"], "Cal-29"),
-        "q1_27": trouver_prix(elec["quarter"], "Q1-27"),
-        "gaz_eu": gaz.get("EU", {}).get("remplissage", "N/A"),
-    }
+    blocs_gaz = []
+    for k in ["EU", "BE", "DE", "FR", "NL"]:
+        if k in gaz:
+            g = gaz[k]
+            barre = tag("div", tag("div", "", f"class='pf' style='width:{min(g['num'],100)}%'"), "class='pb'")
+            blocs_gaz.append(tag("div", tag("div", tag("b", f"{g['nom']} ({k})") + tag("span", g["pct"], "class='gp'"), "class='gh'") + barre + tag("div", f"Stock : {g['vol']} • Var : {g['tend']}", "class='gm'"), "class='gi'"))
 
-    historique.insert(0, entree)
-    historique = historique[:40]
+    t_cal = faire_table(["Contrat", "Cotation", "Veille", "Var. J/J", "Fourchette 5j", "Fourchette 1 an"], [[tag("b", x["p"]), tag("b", x["act"]), x["vei"], x["var"], x["f5"], x["f1"]] for x in elec["year"]])
+    t_trim = faire_table(["Trimestre", "Cotation", "Veille", "Var. J/J"], [[tag("b", x["p"]), tag("b", x["act"]), x["vei"], x["var"]] for x in elec["quarter"]])
+    t_mois = faire_table(["Mois", "Cotation", "Veille", "Var. J/J"], [[tag("b", x["p"]), tag("b", x["act"]), x["vei"], x["var"]] for x in elec["month"]])
+    t_hist = faire_table(["Date", "Session", "Cal-27", "Q1-27", "Cal-28", "Cal-29", "Stock Gaz EU"], [[f"{x['d']} ({x['h']})", x["s"], tag("b", x["c27"]), x["q1"], x["c28"], x["c29"], x["g"]] for x in hist])
 
-    with open(FICHIER_HISTORIQUE, "w", encoding="utf-8") as f:
-        json.dump(historique, f, ensure_ascii=False, indent=2)
+    css = ":root{--c:#029CB1;--n:#070533;--bg:#F5F8FA;--w:#FFF;--bd:#E2E8F0}*{box-sizing:border-box;margin:0;padding:0}body{font-family:'Avenir','Helvetica Neue',Helvetica,Arial,sans-serif;background:var(--bg);color:var(--n);line-height:1.4;padding:20px}.wrap{max-width:1080px;margin:0 auto}header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;background:var(--w);padding:18px 24px;border-radius:8px;border-left:6px solid var(--c);box-shadow:0 2px 8px rgba(7,5,51,.05);margin-bottom:20px;gap:12px}.hl{display:flex;align-items:center;gap:15px}.hl img{height:46px}h1{font-size:1.3rem}.sub{font-size:.88rem;color:var(--c);font-weight:600}.ts{text-align:right;font-size:.85rem;color:#4A5568}.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-bottom:20px}.card,.box{background:var(--w);padding:20px;border-radius:8px;box-shadow:0 2px 8px rgba(7,5,51,.05)}.card{border-top:4px solid var(--n)}.ct{font-size:.9rem;font-weight:600;color:#4A5568;margin-bottom:6px}.cp{font-size:1.85rem;font-weight:700}.cs{margin-top:6px;font-size:.86rem;color:#4A5568}.box{margin-bottom:20px}h2{font-size:1.08rem;margin-bottom:14px;padding-bottom:6px;border-bottom:2px solid var(--c);display:inline-block}.ggrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px}.gi{border:1px solid var(--bd);border-radius:6px;padding:12px;background:#FAFCFD}.gh{display:flex;justify-content:space-between;font-size:.9rem;margin-bottom:8px}.gp{font-weight:700;color:var(--c)}.pb{width:100%;height:8px;background:#E2E8F0;border-radius:4px;overflow:hidden;margin-bottom:8px}.pf{height:100%;background:linear-gradient(90deg,var(--n),var(--c))}.gm{font-size:.8rem;color:#555}table{width:100%;border-collapse:collapse;font-size:.9rem}th{background:var(--n);color:var(--w);text-align:left;padding:9px 12px}td{padding:8px 12px;border-bottom:1px solid var(--bd)}tr:hover td{background:#F0F8FA}.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:20px}footer{text-align:center;font-size:.8rem;color:#718096;margin-top:8px}"
 
-    return historique, date_jour, heure_str, session
+    hdr_html = tag("header", tag("div", f"<img src='{LOGO}' alt='VdH'>" + tag("div", tag("h1", "Marchés Énergie — Futures Cal & Stocks Gaz EU") + tag("div", "Vents d'Houyet • Tableau de suivi interne", "class='sub'")), "class='hl'") + tag("div", f"Relevé : {dj} à {hs}<br>Session : {sess}", "class='ts'"))
+    corps = hdr_html + tag("div", "".join(cartes), "class='grid3'") + tag("div", tag("h2", "Réserves de gaz naturel en Europe (GIE AGSI+)") + tag("div", "".join(blocs_gaz) or "Indisponible", "class='ggrid'"), "class='box'") + tag("div", tag("h2", "Futures Annuels — Belgian Power Base (Cal)") + t_cal, "class='box'") + tag("div", tag("div", tag("h2", "Futures Trimestriels (Quarters)") + t_trim, "class='box'") + tag("div", tag("h2", "Futures Mensuels (Months)") + t_mois, "class='box'"), "class='cols2'") + tag("div", tag("h2", "Historique des relevés (Matin / Soir)") + t_hist, "class='box'") + tag("footer", "Vents d'Houyet SC fs — Usage interne • Sources : ICE Endex / Elexys & GIE AGSI+")
 
-def construire_lignes_tableau(items):
-    lignes = ""
-    for item in items:
-        var = item["var_pct"]
-        couleur = "#029CB1" if "-" in var else ("#C53030" if "+" in var else "#070533")
-        lignes += f"""
-        <tr>
-            <td><strong>{item['produit']}</strong></td>
-            <td><strong>{item['aujourd_hui']}</strong></td>
-            <td>{item['veille']}</td>
-            <td style="color:{couleur}; font-weight:600;">{var}</td>
-            <td class="hide-mobile">{item['low_5d']} — {item['high_5d']}</td>
-            <td class="hide-mobile">{item['low_1y']} — {item['high_1y']}</td>
-        </tr>
-        """
-    return lignes or "<tr><td colspan='6'>Données momentanément indisponibles</td></tr>"
+    page = f"<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1.0'><title>Marchés Énergie — Vents d'Houyet</title><style>{css}</style></head><body><div class='wrap'>{corps}</div></body></html>"
+    open(F_HTML, "w", encoding="utf-8").write(page)
+    print("OK:", dj, hs)
 
-def generer_html(elec, gaz, historique, date_jour, heure_str, session):
-    """Génère la page HTML interne aux couleurs de la charte graphique Vents d'Houyet."""
-
-    cartes_cal = ""
-    for idx, item in enumerate(elec["year"][:3]):
-        bordure = "#029CB1" if idx == 0 else "#070533"
-        cartes_cal += f"""
-        <div class="card" style="border-top-color: {bordure};">
-            <div class="card-title">{item['produit']} • Belgian Power Base</div>
-            <div class="card-price">{item['aujourd_hui']} <span class="unit">/MWh</span></div>
-            <div class="card-sub">Veille : {item['veille']} &nbsp;|&nbsp; Var : <strong>{item['var_pct']}</strong></div>
-        </div>
-        """
-
-    cartes_gaz = ""
-    for code in ["EU", "BE", "DE", "FR", "NL"]:
-        g = gaz.get(code)
-        if not g:
-            continue
-        pct = g["valeur_num"]
-        cartes_gaz += f"""
-        <div class="gas-item">
-            <div class="gas-header">
-                <span><strong>{g['nom']} ({code})</strong></span>
-                <span class="gas-pct">{g['remplissage']}</span>
-            </div>
-            <div class="progress-bg">
-                <div class="progress-fill" style="width: {min(pct, 100)}%;"></div>
-            </div>
-            <div class="gas-meta">Stock : {g['volume']} &nbsp;•&nbsp; Var. jour : {g['tendance']}</div>
-        </div>
-        """
-
-    lignes_year = construire_lignes_tableau(elec["year"])
-    lignes_quarter = construire_lignes_tableau(elec["quarter"])
-    lignes_month = construire_lignes_tableau(elec["month"])
-
-    lignes_histo = ""
-    for h in historique:
-        badge_cls = "badge-matin" if h["session"] == "Matin" else "badge-soir"
-        lignes_histo += f"""
-        <tr>
-            <td>{h['date']} ({h['heure']})</td>
-            <td><span class="badge {badge_cls}">{h['session']}</span></td>
-            <td><strong>{h['cal27']}</strong></td>
-            <td>{h['q1_27']}</td>
-            <td>{h['cal28']}</td>
-            <td>{h['cal29']}</td>
-            <td>{h['gaz_eu']}</td>
-        </tr>
-        """
-
-    html = f"""<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tableau de Bord Marché Énergie — Vents d'Houyet</title>
-    <style>
-        :root {{
-            --vdh-cyan: #029CB1;
-            --vdh-navy: #070533;
-            --vdh-bg: #F5F8FA;
-            --vdh-white: #FFFFFF;
-            --vdh-border: #E2E8F0;
-        }}
-        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-        body {{
-            font-family: 'Avenir', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            font-weight: 300;
-            background-color: var(--vdh-bg);
-            color: var(--vdh-navy);
-            line-height: 1.4;
-            padding: 20px;
-        }}
-        .container {{ max-width: 1080px; margin: 0 auto; }}
-        header {{
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            background: var(--vdh-white);
-            padding: 18px 26px;
-            border-radius: 8px;
-            border-left: 6px solid var(--vdh-cyan);
-            box-shadow: 0 2px 8px rgba(7, 5, 51, 0.05);
-            margin-bottom: 22px;
-            gap: 14px;
-        }}
-        .header-left {{ display: flex; align-items: center; gap: 16px; }}
-        .header-left img {{ height: 46px; width: auto; }}
-        h1 {{ font-size: 1.35rem; font-weight: 700; color: var(--vdh-navy); line-height: 1.15; }}
-        .subtitle {{ font-size: 0.88rem; color: var(--vdh-cyan); font-weight: 600; margin-top: 3px; }}
-        .timestamp {{ text-align: right; font-size: 0.85rem; color: #4A5568; }}
-        .cards-grid {{
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 16px;
-            margin-bottom: 22px;
-        }}
-        .card {{
-            background: var(--vdh-white);
-            padding: 20px;
-            border-radius: 8px;
-            border-top: 4px solid var(--vdh-navy);
-            box-shadow: 0 2px 8px rgba(7, 5, 51, 0.05);
-        }}
-        .card-title {{ font-size: 0.9rem; font-weight: 600; color: #4A5568; margin-bottom: 6px; }}
-        .card-price {{ font-size: 1.9rem; font-weight: 700; color: var(--vdh-navy); }}
-        .card-price .unit {{ font-size: 0.95rem; font-weight: 400; color: #718096; }}
-        .card-sub {{ margin-top: 8px; font-size: 0.88rem; color: #4A5568; }}
-        .section-box {{
-            background: var(--vdh-white);
-            padding: 22px 26px;
-            border-radius: 8px;
-            box-shadow: 0 2px 8px rgba(7, 5, 51, 0.05);
-            margin-bottom: 22px;
-        }}
-        h2 {{
-            font-size: 1.1rem;
+executer()
