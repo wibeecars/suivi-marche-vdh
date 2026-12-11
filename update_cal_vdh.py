@@ -72,7 +72,7 @@ def executer():
 
     hr = list(reversed(hist))
     ci = elec["quarter"] + elec["month"]
-     pal = ["#029CB1", "#FF6B00", "#7C3AED", "#059669", "#E11D48", "#2563EB", "#D97706", "#0D9488"]
+    pal = ["#029CB1", "#FF6B00", "#7C3AED", "#059669", "#E11D48", "#2563EB", "#D97706", "#0D9488"]
     cfg1 = {"type": "line", "data": {"labels": [f"{x['d'][:5]} {x['s']}" for x in hr], "datasets": [
         {"label": "Cal-27", "data": [num(x["c27"]) for x in hr], "borderColor": "#029CB1", "backgroundColor": "#029CB1", "borderWidth": 3, "tension": 0.25},
         {"label": "Q1-27", "data": [num(x["q1"]) for x in hr], "borderColor": "#FF6B00", "backgroundColor": "#FF6B00", "borderWidth": 2.5, "tension": 0.25},
@@ -87,7 +87,7 @@ def executer():
     g_bloc = tag("div", tag("div", tag("h2", "Évolution des cotations (Historique)") + tag("canvas", "", "id='c1'"), "class='box'") + tag("div", tag("h2", "Courbe à terme : Trimestres (Cyan) & Mois (Bleu nuit)") + tag("canvas", "", "id='c2'"), "class='box'"), "class='cols2'")
     corps = hdr + tag("div", "".join(cartes), "class='grid3'") + tag("div", tag("h2", "Réserves de gaz naturel en Europe (GIE AGSI+)") + tag("div", "".join(blocs_gaz) or "Indisponible", "class='ggrid'"), "class='box'") + tag("div", tag("h2", "Futures Annuels — Belgian Power Base (Cal)") + t_cal, "class='box'") + tag("div", tag("div", tag("h2", "Futures Trimestriels (Quarters)") + t_trim, "class='box'") + tag("div", tag("h2", "Futures Mensuels (Months)") + t_mois, "class='box'"), "class='cols2'") + g_bloc + tag("div", tag("h2", "Historique des relevés (Matin / Soir)") + t_hist, "class='box'") + tag("footer", "Vents d'Houyet SC fs — Usage interne • Sources : ICE Endex / Elexys & GIE AGSI+")
 
-        script_cdn = '<script src="https://cdn.' + 'jsdelivr.net/npm/chart.js"></script>'
+    script_cdn = '<script src="https://cdn.' + 'jsdelivr.net/npm/chart.js"></script>'
     page = f"<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1.0'><title>Marchés Énergie — Vents d'Houyet</title>{script_cdn}<style>{css}</style></head><body><div class='wrap'>{corps}</div><script>{js}</script></body></html>"
     open(F_HTML, "w", encoding="utf-8").write(page)
     print("OK:", dj, hs)
