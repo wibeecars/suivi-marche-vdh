@@ -75,7 +75,7 @@ def executer():
     ci = elec["quarter"] + elec["month"]
     cfg1 = {"type": "line", "data": {"labels": [f"{x['d'][:5]} {x['s']}" for x in hr], "datasets": [
         {"label": "Cal-27", "data": [num(x["c27"]) for x in hr], "borderColor": "#029CB1", "backgroundColor": "#029CB1", "borderWidth": 3, "tension": 0.25},
-        {"label": "Q1-27", "data": [num(x["q1"]) for x in hr], "borderColor": "#F59E0B", "backgroundColor": "#F59E0B", "borderWidth": 2, "borderDash": [5, 5], "tension": 0.25},
+        {"label": "Q1-27", "data": [num(x["q1"]) for x in hr], "borderColor": "#F59E0B", "backgroundColor": "#F59E0B", "borderWidth": 2, "tension": 0.25},
         {"label": "Cal-28", "data": [num(x["c28"]) for x in hr], "borderColor": "#070533", "backgroundColor": "#070533", "borderWidth": 2.5, "tension": 0.25},
         {"label": "Cal-29", "data": [num(x["c29"]) for x in hr], "borderColor": "#10B981", "backgroundColor": "#10B981", "borderWidth": 2.5, "tension": 0.25}
     ]}, "options": {"responsive": True, "plugins": {"legend": {"position": "bottom"}}}}
