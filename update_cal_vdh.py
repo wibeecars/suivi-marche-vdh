@@ -10,7 +10,7 @@ from bs4 import BeautifulSoup
 URL_ELEXYS = "https://www.elexys.be/en/insights/ice-endex-belgian-power-base"
 URL_GIE = "https://www.gie.eu/"
 FICHIER_HISTORIQUE = "historique_cal_vdh.json"
-FICHIER_HTML_SORTIE = "cal_vdh.html"
+FICHIER_HTML_SORTIE = "index.html"
 URL_LOGO_VDH = "https://wixstatic.com"
 
 HEADERS = {
