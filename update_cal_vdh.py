@@ -8,6 +8,7 @@ URL_ELEXYS = "https://elexys.be" + "/en/insights/ice-endex-belgian-power-base"
 URL_GIE = "https://gie.eu"
 F_HIST = "historique_cal_vdh.json"
 F_HTML = "index.html"
+HDR = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0"}
 LOGO_HTML = '<img src="logo_vdh.png" alt="Vents d\'Houyet" style="height:54px;width:auto;">'
 
 def tag(n, c, a=""):
