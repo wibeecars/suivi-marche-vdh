@@ -111,7 +111,8 @@ def executer():
 
     # Graphique 2 : Barres SVG Trimestres & Mois
     ci = elec["quarter"] + elec["month"]
-    max_b = max([x["val"] for x in ci if x["val"]] or) * 1.12
+    max_b = max([x["val"] for x in ci if x["val"]] or (1,)) * 1.12
+
     svg2_elems = []
     bw = 380 / max(len(ci), 1)
     for idx, it in enumerate(ci):
