@@ -17,23 +17,28 @@ def tag(nom, contenu, attr=""):
 def lire_elec():
     r = requests.get(URL_ELEXYS, headers=HDR, timeout=15)
     r.raise_for_status()
+    soup = BeautifulSoup(r.text, "html.parser")
+    lignes = [t.strip() for t in soup.get_text("\n").split("\n") if t.strip()]
     res = {"year": [], "quarter": [], "month": []}
-    for df in pd.read_html(r.text, decimal=",", thousands="."):
-        for _, row in df.fillna("").iterrows():
-            v = [str(x).strip() for x in row.values if str(x).strip()]
-            if len(v) < 4:
-                continue
-            item = {
-                "p": v[0], "act": v[1], "vei": v[2], "var": v[3],
-                "f5": f"{v[5]} - {v[4]}" if len(v) > 5 else "-",
-                "f1": f"{v[7]} - {v[6]}" if len(v) > 7 else "-"
-            }
-            if re.match(r"^Cal-\d{2}$", v[0], re.I):
-                res["year"].append(item)
-            elif re.match(r"^Q[1-4]-\d{2}$", v[0], re.I):
-                res["quarter"].append(item)
-            elif re.match(r"^[A-Za-z]{3,4}-\d{2}$", v[0]):
-                res["month"].append(item)
+
+    for i, mot in enumerate(lignes):
+        if re.match(r"^(Cal-\d{2}|Q[1-4]-\d{2}|[A-Z][a-z]{2,3}-\d{2})$", mot):
+            vals = lignes[i+1:i+8]
+            if len(vals) >= 3 and "€" in vals[0]:
+                item = {
+                    "p": mot,
+                    "act": vals[0],
+                    "vei": vals[1],
+                    "var": vals[2],
+                    "f5": f"{vals[4]} - {vals[3]}" if len(vals) > 4 else "-",
+                    "f1": f"{vals[6]} - {vals[5]}" if len(vals) > 6 else "-"
+                }
+                if mot.startswith("Cal-"):
+                    res["year"].append(item)
+                elif mot.startswith("Q"):
+                    res["quarter"].append(item)
+                else:
+                    res["month"].append(item)
     return res
 
 def lire_gaz():
