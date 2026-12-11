@@ -70,7 +70,7 @@ def executer():
     t_mois = tbl(["Mois", "Cotation", "Veille", "Var. J/J"], [[tag("b", x["p"]), tag("b", x["act"]), x["vei"], x["var"]] for x in elec["month"]])
     t_hist = tbl(["Date", "Session", "Cal-27", "Q1-27", "Cal-28", "Cal-29", "Stock Gaz EU"], [[f"{x['d']} ({x['h']})", x["s"], tag("b", x["c27"]), x["q1"], x["c28"], x["c29"], x["g"]] for x in hist])
 
-       hr = list(reversed(hist))
+    hr = list(reversed(hist))
     pal = ["#029CB1", "#FF6B00", "#7C3AED", "#059669", "#E11D48", "#2563EB", "#D97706", "#0D9488"]
 
     # Graphique 1 : Courbes SVG d'évolution historique
