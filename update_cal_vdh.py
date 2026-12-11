@@ -3,11 +3,11 @@ from datetime import datetime
 import requests, pandas as pd
 from bs4 import BeautifulSoup
 
-URL_ELEXYS = "https://elexys.be"
+URL_ELEXYS = "https://elexys.be" + "/en/insights/ice-endex-belgian-power-base"
 URL_GIE = "https://gie.eu"
 F_HIST = "historique_cal_vdh.json"
 F_HTML = "index.html"
-LOGO = "https://wixstatic.com"
+LOGO = "https://wixstatic.com" + "/media/b12448_25c8baa6e1bc4eb9b4e39bf271204a94~mv2.png"
 HDR = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0"}
 
 def tag(nom, contenu, attr=""):
