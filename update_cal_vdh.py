@@ -7,8 +7,8 @@ import pandas as pd
 from bs4 import BeautifulSoup
 
 # --- CONFIGURATION ---
-URL_ELEXYS = "https://www.elexys.be/en/insights/ice-endex-belgian-power-base"
-URL_GIE = "https://www.gie.eu/"
+URL_ELEXYS = "https://elexys.be"
+URL_GIE = "https://gie.eu"
 FICHIER_HISTORIQUE = "historique_cal_vdh.json"
 FICHIER_HTML_SORTIE = "index.html"
 URL_LOGO_VDH = "https://wixstatic.com"
@@ -16,7 +16,6 @@ URL_LOGO_VDH = "https://wixstatic.com"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
 }
-
 
 def extraire_electricite():
     """Récupère les tableaux Year (Cal), Quarter (Q1-Q4) et Month (M+1..M+3) depuis Elexys."""
@@ -54,7 +53,6 @@ def extraire_electricite():
 
     return donnees
 
-
 def extraire_reserves_gaz():
     """Récupère les niveaux de stockage de gaz (EU, BE, DE, FR, NL) depuis GIE AGSI+."""
     reserves = {}
@@ -66,7 +64,6 @@ def extraire_reserves_gaz():
         soup = BeautifulSoup(rep.text, "html.parser")
         texte = soup.get_text(" ", strip=True)
 
-        # Format affiché sur GIE : "EU -0.53 666.41 TWh stored 58.85% full"
         for code, nom in cibles.items():
             motif = rf"\b{code}\b\s+([+-]?\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?\s*TWh)\s+stored\s+(\d+(?:\.\d+)?%)\s+full"
             match = re.search(motif, texte)
@@ -82,7 +79,6 @@ def extraire_reserves_gaz():
         print(f"Avertissement extraction gaz GIE : {e}")
 
     return reserves
-
 
 def mettre_a_jour_historique(elec, gaz):
     """Conserve l'historique des relevés Matin / Soir dans un fichier JSON."""
@@ -114,13 +110,12 @@ def mettre_a_jour_historique(elec, gaz):
     }
 
     historique.insert(0, entree)
-    historique = historique[:40]  # 20 jours (matin + soir)
+    historique = historique[:40]
 
     with open(FICHIER_HISTORIQUE, "w", encoding="utf-8") as f:
         json.dump(historique, f, ensure_ascii=False, indent=2)
 
     return historique, date_jour, heure_str, session
-
 
 def construire_lignes_tableau(items):
     lignes = ""
@@ -139,11 +134,9 @@ def construire_lignes_tableau(items):
         """
     return lignes or "<tr><td colspan='6'>Données momentanément indisponibles</td></tr>"
 
-
 def generer_html(elec, gaz, historique, date_jour, heure_str, session):
     """Génère la page HTML interne aux couleurs de la charte graphique Vents d'Houyet."""
 
-    # Cartes principales Cal-27 / Cal-28 / Cal-29
     cartes_cal = ""
     for idx, item in enumerate(elec["year"][:3]):
         bordure = "#029CB1" if idx == 0 else "#070533"
@@ -155,7 +148,6 @@ def generer_html(elec, gaz, historique, date_jour, heure_str, session):
         </div>
         """
 
-    # Bloc Réserves de Gaz en Europe (AGSI+)
     cartes_gaz = ""
     for code in ["EU", "BE", "DE", "FR", "NL"]:
         g = gaz.get(code)
@@ -201,11 +193,6 @@ def generer_html(elec, gaz, historique, date_jour, heure_str, session):
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tableau de Bord Marché Énergie — Vents d'Houyet</title>
     <style>
-        /* Charte Graphique Vents d'Houyet :
-           Pantone 312 C : #029CB1 (R2 V156 B177)
-           Pantone 276 C : #070533 (R7 V5 B51)
-           Typographie : Avenir / Helvetica Light
-        */
         :root {{
             --vdh-cyan: #029CB1;
             --vdh-navy: #070533;
@@ -241,7 +228,6 @@ def generer_html(elec, gaz, historique, date_jour, heure_str, session):
         h1 {{ font-size: 1.35rem; font-weight: 700; color: var(--vdh-navy); line-height: 1.15; }}
         .subtitle {{ font-size: 0.88rem; color: var(--vdh-cyan); font-weight: 600; margin-top: 3px; }}
         .timestamp {{ text-align: right; font-size: 0.85rem; color: #4A5568; }}
-
         .cards-grid {{
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -257,3 +243,14 @@ def generer_html(elec, gaz, historique, date_jour, heure_str, session):
         }}
         .card-title {{ font-size: 0.9rem; font-weight: 600; color: #4A5568; margin-bottom: 6px; }}
         .card-price {{ font-size: 1.9rem; font-weight: 700; color: var(--vdh-navy); }}
+        .card-price .unit {{ font-size: 0.95rem; font-weight: 400; color: #718096; }}
+        .card-sub {{ margin-top: 8px; font-size: 0.88rem; color: #4A5568; }}
+        .section-box {{
+            background: var(--vdh-white);
+            padding: 22px 26px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(7, 5, 51, 0.05);
+            margin-bottom: 22px;
+        }}
+        h2 {{
+            font-size: 1.1rem;
